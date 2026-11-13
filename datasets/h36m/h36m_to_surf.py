@@ -216,13 +216,13 @@ def parse_args(argParser: argparse.ArgumentParser):
                    help='folder with the YARP sequences (one cam<C>_S<N>_<Action> folder each)')
     p.add_argument('--output_folder', type=Path, required=True,
                    help='folder where the frames and annotations are written (training/ or tester/ sub-folders)')
-    p.add_argument('--subfolder', default=None,
+    p.add_argument('--subfolder', default=None, type=str,
                    help='sub-folder of --output_folder where frames and annotations are saved '
                         '(default: training, or tester in --dev mode)')
-    p.add_argument('--sequences', nargs='+', default=None,
+    p.add_argument('--sequences', nargs='+', default=None, type=str,
                    help='sequence folders to process (default: all the sub-folders of --input_folder)')
     p.add_argument('--skip_image', default=None, type=int, help='number of frames to skip between two samples')
-    p.add_argument('--skip_sequences', nargs='+', default=[],
+    p.add_argument('--skip_sequences', nargs='+', default=[], type=str,
                    help='sequence folders to leave out')
     p.add_argument('--inspect_every', default=None, type=int,
                    help='save one exported frame every N, with the GT skeleton superimposed, in a dedicated '

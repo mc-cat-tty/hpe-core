@@ -15,11 +15,11 @@ def get_argparser():
     p = argparse.ArgumentParser(description='Convert the YARP H3.6M events and ground truth to SCARF frames '
                                             'and MoveNet annotations.',
                                 formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    p.add_argument('--frame_width', default=640)
-    p.add_argument('--frame_height', default=480)
-    p.add_argument('--rf_size', default=14, help="Receptive field size; square shape")
-    p.add_argument('--alpha', default=1.0, help="Events accumulation factor")
-    p.add_argument('--C', default=0.3, help="Intensity")
+    p.add_argument('--frame_width', default=640, type=int)
+    p.add_argument('--frame_height', default=480, type=int)
+    p.add_argument('--rf_size', default=14, type=int, help="Receptive field size; square shape")
+    p.add_argument('--alpha', default=1.0, type=float, help="Events accumulation factor")
+    p.add_argument('--C', default=0.3, type=float, help="Intensity")
     return p
 
 class ScarfSurfaceCLI(ScarfSurface):
