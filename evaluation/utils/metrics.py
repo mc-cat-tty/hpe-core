@@ -184,6 +184,28 @@ class MPJPE(_SamplesAccumulator):
         """
         return np.sum(np.logical_and(gt_annotated(self.gt_joints), pred_detected(self.predicted_joints)), axis=0)
 
+class NMPJPE(MPJPE):
+    """
+    Class for computing MPJPE normalized on the reference size of each pose (either torso or head size, the same used
+    for PCK thresholds), expressed as a percentage of the reference size
+    """
+
+    def update_samples(self, predicted_joints: np.array, gt_joints: np.array, ref_sizes: np.array) -> None:
+        """
+        Accumulates data that will be used for computing the normalized MPJPE (with function get_value()).
+        It expects predicted_joints and gt_joints with shape [batch_size, joints_num, 2 or 3] and
+        not annotated joints as [-1, -1] or [-1, -1, -1]; poses with a non positive reference size cannot be
+        normalized and are discarded
+        Parameters:
+            predicted_joints (numpy.array): predicted joints as a numpy array with shape [batch_size, joints_num, 2 or 3]
+            gt_joints (numpy.array): ground truth joints as a numpy array with shape [batch_size, joints_num, 2 or 3]
+            ref_sizes (numpy.array): reference (torso or head) sizes as a numpy array with shape [batch_size]
+        """
+        ref_sizes = np.asarray(ref_sizes, dtype=float).reshape(-1)
+        valid = ref_sizes > 0
+        # scale by 100, so that errors are expressed as a percentage of the reference size
+        scale = 100. / ref_sizes[valid].reshape(-1, 1, 1)
+        self._accumulate(predicted_joints=predicted_joints[valid] * scale, gt_joints=gt_joints[valid] * scale)
 
 class MissedDetections(_SamplesAccumulator):
     """

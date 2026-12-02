@@ -1,5 +1,5 @@
 """
-E.g.: python -m evaluation.evaluate_hpe -o evaluations/MoveENet_EROS_first_experiment/ -mpjpe -pck 0.1 0.15 0.2 0.25 0.3 0.35 0.4 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0 -p ../datasets/test_set_evaluations/eval1/h36m/ -d ../datasets/h36m
+E.g.: python -m evaluation.evaluate_hpe -o evaluations/MoveENet_EROS_first_experiment/ -nmpjpe -pck 0.1 0.15 0.2 0.25 0.3 0.35 0.4 0.45 0.5 0.55 0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1.0 -p ../datasets/test_set_evaluations/eval1/h36m/ -d ../datasets/h36m
 """
 
 
@@ -201,6 +201,12 @@ def plot_boxplot(algo_metrics: dict, descr: Optional[str], file_path: Path) -> N
 
             tick_labels.extend([f'{algo_name}'])
             ax.set_xlabel('Joints RMSE')
+
+        elif isinstance(metric, metrics_utils.NMPJPE):
+            all_values.append(joints_metric_values)
+
+            tick_labels.extend([f'{algo_name}'])
+            ax.set_xlabel('Joints N-MPJPE [%]')
 
         elif isinstance(metric, metrics_utils.MPJPE):
             all_values.append(joints_metric_values)
@@ -629,6 +635,21 @@ def report_dataset(ds_name: str, metrics: dict, output_folder_path: Path, to_lat
                              descr=f'MPJPE results for dataset {ds_name}',
                              file_path=output_ds_folder_path / f'mpjpe_{ds_name}.png')
 
+            if metric_name == 'nmpjpe':
+                print("\n-= Normalized-MPJPE =-")
+                header = [header_str for key in ds_constants.HPECoreSkeleton.KEYPOINTS_MAP.keys() for header_str in
+                          [f'{key}']]
+                header.append('N-MPJPE [%]')
+
+                tabulate_metric_over_algorithms(metric_results, header,
+                                                descr=f'N-MPJPE results for dataset {ds_name}',
+                                                to_latex=to_latex,
+                                                file_path=output_ds_folder_path,
+                                                file_stem=f'normalized_mpjpe_{ds_name}')
+                plot_boxplot(metric_results,
+                             descr=f'N-MPJPE results for dataset {ds_name}',
+                             file_path=output_ds_folder_path / f'normalized_mpjpe_{ds_name}.png')
+
             if metric_name == 'missed':
                 print("\n-= MISSED DETECTIONS [%] =-")
                 header = [key for key in ds_constants.HPECoreSkeleton.KEYPOINTS_MAP.keys()]
@@ -801,12 +822,15 @@ def evaluate_sample(sample, yarp_path, predictions_folder, output_folder_path, a
         # for i in range(len(skeletons_pred)):
         #     plot_poses(np.zeros((400,400,3)),(skeletons_pred[i,:,:].squeeze().astype(int)),(skeletons_gt[i,:,:].squeeze().astype(int)))
         # compute PCK
-        if len(args.pck) != 0:
+        if len(args.pck) != 0 or args.nmpjpe:
+            pck_sizes_eval = pck_sizes_gt_interp(t_eval)
+        else:
+            pck_sizes_eval = None
 
+        if len(args.pck) != 0:
             if 'pck' not in ds_results.keys():
                 ds_results['pck'] = dict()
 
-            pck_sizes_eval = pck_sizes_gt_interp(t_eval)
             for thi, th in enumerate(args.pck):
 
                 # update dataset metric
@@ -817,8 +841,6 @@ def evaluate_sample(sample, yarp_path, predictions_folder, output_folder_path, a
                     ds_results['pck'][th] = dict()
 
                 ds_results['pck'][th][algo_name] = pck
-        else:
-            pck_sizes_eval = None
 
         # compute RMSE
         if args.rmse:
@@ -855,8 +877,20 @@ def evaluate_sample(sample, yarp_path, predictions_folder, output_folder_path, a
             algo_name = pred_path.stem
             ds_results['mpjpe'][algo_name] = mpjpe
 
+        # compute N-MPJPE
+        if args.nmpjpe:
+
+            if 'nmpjpe' not in ds_results.keys():
+                ds_results['nmpjpe'] = dict()
+
+            nmpjpe = metrics_utils.NMPJPE()
+            nmpjpe.update_samples(skeletons_pred_eval, skeletons_gt_eval, pck_sizes_eval)
+
+            algo_name = pred_path.stem
+            ds_results['nmpjpe'][algo_name] = nmpjpe
+
         # compute missed detections, which are excluded from MPJPE and counted as incorrect by PCK
-        if len(args.pck) != 0 or args.mpjpe:
+        if len(args.pck) != 0 or args.mpjpe or args.nmpjpe:
 
             if 'missed' not in ds_results.keys():
                 ds_results['missed'] = dict()
@@ -902,12 +936,21 @@ def update_global_metrics(global_results: dict, global_samples: list, args) -> N
                 global_results['pck'][th][algo_name].update_samples(skeletons_pred_eval, skeletons_gt_eval,
                                                                     pck_sizes_eval)
 
+        if args.nmpjpe:
+            if 'nmpjpe' not in global_results.keys():
+                global_results['nmpjpe'] = dict()
+
+            if algo_name not in global_results['nmpjpe'].keys():
+                global_results['nmpjpe'][algo_name] = metrics_utils.NMPJPE()
+
+            global_results['nmpjpe'][algo_name].update_samples(skeletons_pred_eval, skeletons_gt_eval, pck_sizes_eval)
+
         metrics_classes = list()
         if args.rmse:
             metrics_classes.append(('rmse', metrics_utils.RMSE))
         if args.mpjpe:
             metrics_classes.append(('mpjpe', metrics_utils.MPJPE))
-        if len(args.pck) != 0 or args.mpjpe:
+        if len(args.pck) != 0 or args.mpjpe or args.nmpjpe:
             metrics_classes.append(('missed', metrics_utils.MissedDetections))
 
         for metric_name, metric_class in metrics_classes:
@@ -921,7 +964,7 @@ def update_global_metrics(global_results: dict, global_samples: list, args) -> N
 
 
 def update_sequences_std(sequences_std: dict, ds_results: dict) -> None:
-    for metric_name in ('pck', 'mpjpe', 'missed'):
+    for metric_name in ('pck', 'mpjpe', 'nmpjpe', 'missed'):
         if metric_name not in ds_results.keys():
             continue
 
@@ -1083,6 +1126,28 @@ def main(args):
                          descr=f'Global MPJPE results',
                          file_path=output_folder_path / f'mpjpe.png')
 
+        elif metric_name == 'nmpjpe':
+            if (not (to_latex)):
+                print("\n-= N-MPJPE =-")
+            header = [header_str for key in ds_constants.HPECoreSkeleton.KEYPOINTS_MAP.keys() for header_str in
+                      [f'{key}']]
+            header.append('avg N-MPJPE [%]')
+
+            tabulate_metric_over_algorithms(metric_results, header,
+                                            descr=f'Global N-MPJPE results',
+                                            to_latex=to_latex,
+                                            file_path=output_folder_path,
+                                            file_stem='normalized_mpjpe')
+            tabulate_metric_over_algorithms(results['global_std']['nmpjpe'][None], header,
+                                            descr=f'Global N-MPJPE std over sequences',
+                                            to_latex=to_latex,
+                                            file_path=output_folder_path,
+                                            file_stem='normalized_mpjpe_std')
+
+            plot_boxplot(metric_results,
+                         descr=f'Global N-MPJPE results',
+                         file_path=output_folder_path / f'normalized_mpjpe.png')
+
         elif metric_name == 'missed':
             if (not (to_latex)):
                 print("\n-= MISSED DETECTIONS [%] =-")
@@ -1143,7 +1208,10 @@ if __name__ == '__main__':
                         help='Exclude specific algorithms from results. Add a new -e for each algo.', required=False)
     parser.add_argument('-mpjpe', help='flag specifying that the metric MPJPE must be computed', dest='mpjpe',
                         action='store_true')
+    parser.add_argument('-nmpjpe', help='flag specifying that the metric Normalized-MPJPE must be computed',
+                        dest='nmpjpe', action='store_true')
     parser.set_defaults(mpjpe=False)
+    parser.set_defaults(nmpjpe=False)
     parser.add_argument('-j', '--workers', type=int, default=os.cpu_count(),
                         help='Number of processes evaluating samples in parallel; 1 disables multiprocessing')
 
