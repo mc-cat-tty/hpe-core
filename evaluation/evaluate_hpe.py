@@ -7,10 +7,8 @@ import argparse
 import io
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 import re
 import os
-import seaborn as sns
 import math
 from tqdm import tqdm
 
@@ -23,7 +21,8 @@ from tabulate import tabulate
 from typing import Optional
 
 from datasets.utils import constants as ds_constants, parsing as ds_parsing
-from evaluation.utils import metrics as metrics_utils, plots as plots_utils
+from evaluation.utils import metrics as metrics_utils, pck_plots
+from evaluation.utils.pck_curves import pck_curves_from_metrics
 from evaluation.utils.plots import plot_poses
 
 
@@ -100,82 +99,13 @@ def plot_pck_over_thresholds(pck_thresholds_results, output_folder_path, ds_name
     Plots the average PCK of each algorithm over the PCK thresholds; if pck_thresholds_std is given (std over sequences
     of the average PCK, indexed like pck_thresholds_results), a +-1 std band is drawn around each line
     """
-    # sort thresholds
-    thresholds = sorted(pck_thresholds_results.keys())
+    curves = pck_curves_from_metrics(pck_thresholds_results, pck_thresholds_std)
+    styles = pck_plots.algorithm_styles([curve.name for curve in curves])
+    figure_name = f'Dataset {ds_name}, Average PCK' if ds_name else 'Global Average PCK'
+    fig = pck_plots.plot_pck_curves(curves, styles, show_std=bool(pck_thresholds_std), figure_name=figure_name)
 
-    # collect results as long-form data, as expected by seaborn
-    rows = list()
-    for th in thresholds:
-        for (algo_name, metric) in pck_thresholds_results[th].items():
-            std = pck_thresholds_std[th][algo_name].get_value()[1] * 100 if pck_thresholds_std else .0
-            rows.append({'algo': plots_utils.RENAMING.get(algo_name, algo_name), 'algo_key': algo_name,
-                         'threshold': th, 'pck': metric.get_value()[1] * 100, 'std': std})
-    data = pd.DataFrame(rows)
-
-    # colors and line styles of each algorithm, moveEnet is always drawn with a solid line
-    names = list(dict.fromkeys(data['algo']))
-    colors = dict()
-    dashes = dict()
-    # copy, so that popping colors does not consume the module-level list across calls
-    extra_colors = list(plots_utils.OTHER_COLORS)
-    other_dashes = [(4, 2), (1, 2), (4, 2, 1, 2), (6, 2, 1, 2, 1, 2)]
-    for name, algo_name in data[['algo', 'algo_key']].drop_duplicates().itertuples(index=False):
-        try:
-            colors[name] = plots_utils.ALGO_COLORS[algo_name]
-        except KeyError:
-            if not extra_colors:
-                extra_colors = list(plots_utils.OTHER_COLORS)
-            colors[name] = extra_colors.pop()
-        dashes[name] = '' if name == 'moveEnet' else (other_dashes.pop(0) if other_dashes else (4, 2))
-
-    # setup the figure
-    my_dpi = 96
-    if ds_name:
-        figure_name = f'Dataset {ds_name}, Average PCK'
-    else:
-        figure_name = f'Global Average PCK'
-    with sns.axes_style('whitegrid'):
-        fig = plt.figure(num=figure_name,
-                         figsize=(2048 / my_dpi, 900 / my_dpi),
-                         dpi=96)
-        ax = fig.add_subplot(111)
-    fig.tight_layout(pad=10)
-
-    # plot pcks
-    sns.lineplot(data=data, x='threshold', y='pck', hue='algo', style='algo', hue_order=names, style_order=names,
-                 palette=colors, dashes=dashes, markers=['o'] * len(names), markersize=10, linewidth=4, ax=ax)
-
-    # plot std bands
-    if pck_thresholds_std:
-        for name, algo_data in data.groupby('algo', sort=False):
-            ax.fill_between(algo_data['threshold'], np.clip(algo_data['pck'] - algo_data['std'], 0, 100),
-                            np.clip(algo_data['pck'] + algo_data['std'], 0, 100), color=colors[name], alpha=0.15,
-                            linewidth=0)
-
-    # one tick for each requested threshold
-    ax.set_xticks(thresholds)
-    ax.set_xticklabels([f'{th:g}' for th in thresholds], rotation=45 if len(thresholds) > 10 else 0)
-
-    # set axis limits
-    # small margin, so that the markers of the first and last thresholds are not clipped
-    x_margin = 0.02 * (thresholds[-1] - thresholds[0]) or 0.05
-    ax.set_xlim([thresholds[0] - x_margin, thresholds[-1] + x_margin])
-    ax.set_ylim([0, 100])
-
-    # labels and title
-    ax.set_xlabel('PCK thresholds', fontsize=32)
-    ax.set_ylabel(f'Average PCK %', fontsize=32, labelpad=5)
-    # fig.suptitle(figure_name, fontsize=30, y=0.97)
-    ax.tick_params(axis='both', which='major', labelsize=24)
-    ax.legend(fontsize=24, loc='lower right', title='± 1 std over sequences' if pck_thresholds_std else None,
-              title_fontsize=20)
-
-    # save plot
-    if ds_name:
-        fig_path = output_folder_path / f'{ds_name}_pck.png'
-    else:
-        fig_path = output_folder_path / f'global_pck.png'
-    plt.savefig(str(fig_path.resolve()))
+    fig_path = output_folder_path / (f'{ds_name}_pck.png' if ds_name else 'global_pck.png')
+    fig.savefig(str(fig_path.resolve()))
 
 
 def plot_boxplot(algo_metrics: dict, descr: Optional[str], file_path: Path) -> None:
