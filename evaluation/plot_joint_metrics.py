@@ -35,10 +35,10 @@ Example usage:
 
     # comparison of N inputs: --std and --names, if given, must list one entry per --metrics file
     python evaluation/plot_joint_metrics.py \
-        --metrics evaluations/MoveENet_EROS_first_run/mpjpe.txt evaluations/MoveENet_EROS_fourth_run/mpjpe.txt \
-        --std evaluations/MoveENet_EROS_first_run/mpjpe_std.txt evaluations/MoveENet_EROS_fourth_run/mpjpe_std.txt \
-        --names "first run" "fourth run" \
-        --title "MPJPE per joint [px]" --mpjpe --output mpjpe_comparison.png
+        --metrics evaluations/mpii_pretrained_h36m_scarf_finetuned_e38_trained_s1_s8/mpjpe.txt evaluations/MoveENet_EROS_fourth_run/mpjpe.txt \
+        --std evaluations/MoveENet_EROS_fourth_run/mpjpe_std.txt evaluations/mpii_pretrained_h36m_scarf_finetuned_e38_trained_s1_s8/mpjpe_std.txt \
+        --title "MPJPE per joint [px]" --subtitle "EROS vs SCARF finetuning" --mpjpe --names "SCARF-finetuned MoveENet" "EROS-finetuned MoveENet" \
+        --layout sectors --colors '#f4a6c0' '#8ecae6'
 """
 
 import argparse
